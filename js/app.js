@@ -42,6 +42,8 @@
   // Exploration · returning to a car search (proposed concept). Saved searches are kept apart from saved listings.
   let savedSearches = store.get('saved-searches-v1', []);     // [{ id, crit, alerts: off|daily|weekly, savedAt, lastViewedAt }]
   let priceAlerts = store.get('price-alerts-v1', []).filter(id => byId[id]);   // listing ids with price-drop alerts on
+  let viewed = store.get('recently-viewed-v1', []).filter(id => byId[id] && !byId[id].example);
+  const noteViewed = id => { if (byId[id].example) return; viewed = [id, ...viewed.filter(x => x !== id)].slice(0, 6); store.set('recently-viewed-v1', viewed); };
   let demo = store.get('demo-v1', { newInventory: false, addedAt: 0, priceDrop: null });
   const persistSaved = () => store.set('saved-searches-v1', savedSearches);
   const persistAlerts = () => store.set('price-alerts-v1', priceAlerts);
@@ -74,7 +76,7 @@
       price: { applied: noPrice(), draft: noPrice() },
       extras: { applied: noExtras(), draft: noExtras() },
       view: 'list',            // list | map
-      homeSheet: 'rest',       // Home sheet: rest (raised, map visible) | expanded (listings fill the screen)
+      homeSheet: 'expanded',   // Home sheet: expanded (listings first, the default) | rest (map shown above the sheet)
       selectedListingId: null,
       expandedCluster: null,
       pan: { x: 0, y: 0 },
@@ -124,7 +126,7 @@
     const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLng / 2) ** 2;
     return 2 * R * Math.asin(Math.sqrt(h));
   }
-  D.listings.forEach(l => { l.latLng = toLatLng(l.mapPx); });
+  D.listings.forEach(l => { l.latLng = l.mapPx ? toLatLng(l.mapPx) : null; });
   D.locations.forEach(c => { c.latLng = toLatLng(c.px); });
   // Proximity: great-circle distance, the same geometry the map's circle uses.
   const milesFrom = (l, at = state.location) => haversineMiles(loc(at).latLng, l.latLng);
@@ -206,7 +208,8 @@
     if (hasPrice(c.price)) parts.push(priceLabel(c.price));
     const also = alsoFiltered(c.extras).replace(/^Also filtered: /, '');
     if (also) parts.push(also);
-    parts.push(`${c.radius} mi`);
+    parts.push(loc(c.location).label);
+    if (c.radius !== 25) parts.push(`${c.radius} mi`);
     return parts.join(' · ');
   }
   function searchContext(c) {
@@ -257,11 +260,11 @@
     const inner = `${tag ? icon('tag-purple', 'ic-tag') : ''}<span>${esc(label)}</span>${icon('caret-down-purple', 'ic-caret')}`;
     return `<div class="pill is-applied"><button type="button" class="pill-edit inset-focus" data-action="${disabled ? 'noop' : action}" data-fid="${fid}" aria-label="${esc(aria)}"${disabled ? ' aria-disabled="true"' : ' aria-haspopup="dialog"'}>${inner}</button></div>`;
   }
-  function pillRemove(label, { action, removeAction, fid, aria, removeAria }) {
+  function pillRemove(label, { action, removeAction, fid, aria, removeAria, key = '' }) {
     return `<div class="pill is-applied">
       <button type="button" class="pill-edit inset-focus" data-action="${action}" data-fid="${fid}" aria-label="${esc(aria)}" aria-haspopup="dialog"><span>${esc(label)}</span></button>
       <span class="pill-divider" aria-hidden="true"></span>
-      <button type="button" class="pill-remove inset-focus" data-action="${removeAction}" data-fid="${fid}-remove" aria-label="${esc(removeAria)}">${icon('xmark-pill')}</button>
+      <button type="button" class="pill-remove inset-focus" data-action="${removeAction}" data-fid="${fid}-remove" data-key="${key}" aria-label="${esc(removeAria)}">${icon('xmark-pill')}</button>
     </div>`;
   }
   // One horizontally scrolling row. Order: location, proximity, category, price.
@@ -269,7 +272,7 @@
     const busy = false;   // the controls stay usable while a search is running
     const pills = [
       pillChange(loc().label, { action: 'open-location', fid: 'pill-location', aria: `Location: ${loc().label} ${loc().zip}. Change location`, disabled: busy }),
-      pillChange(`${state.radius} miles`, { action: 'open-radius', fid: 'pill-radius', aria: `Distance: within ${state.radius} miles. Change distance`, disabled: busy }),
+      pillChange(`${state.radius} mi`, { action: 'open-radius', fid: 'pill-radius', aria: `Distance: within ${state.radius} miles. Change distance`, disabled: busy }),
       state.category === 'all'
         ? pillDefault('All categories', { tag: true, action: 'open-category', fid: 'pill-category', aria: 'Category: All categories. Change category', disabled: busy })
         : pillChange(catLabel(state.category), { tag: true, action: 'open-category', fid: 'pill-category', aria: `Category: ${catLabel(state.category)}. Change category`, disabled: busy })
@@ -277,23 +280,30 @@
     if (hasPrice() && !busy) pills.push(pillRemove(priceLabel(), { action: 'open-price', removeAction: 'price-remove', fid: 'pill-price', aria: `Price: ${priceLabel()}. Edit price`, removeAria: 'Remove price filter' }));
     else if (hasPrice()) pills.push(pillChange(priceLabel(), { fid: 'pill-price', aria: `Price: ${priceLabel()}`, disabled: true }));
     else pills.push(pillDefault('Any price', { action: 'open-price', fid: 'pill-price', aria: 'Price: Any price. Set price', disabled: busy }));
-    return `<div class="filters" role="group" aria-label="Quick filters">${pills.join('')}</div>`;
+    // Filters-sheet values appear as pills too, so the visible pills, the Filters (n) count and the results agree.
+    const x = activeExtras();
+    const extra = (label, key, what) => pills.push(pillRemove(label, { action: 'open-filters', removeAction: 'extra-remove', key, fid: `pill-${key}`, aria: `${what}: ${label}. Edit filters`, removeAria: `Remove ${what.toLowerCase()} filter` }));
+    if (x.seller) extra(`${x.seller} only`, 'seller', 'Seller type');
+    if (x.make) extra(x.model ? `${x.make} ${x.model}` : x.make, 'make', 'Make and model');
+    if (x.yearMin != null || x.yearMax != null) extra(yearLabel(x), 'year', 'Vehicle year');
+    if (x.mileage) extra('Under 100,000 mi', 'mileage', 'Mileage');
+    return `<div class="filters" role="group" aria-label="Location, distance, category and applied filters">${pills.join('')}</div>`;
   }
 
   function card(l) {
     const photo = l.photo ? `<img src="${l.photo}" alt="" loading="lazy">` : `<span class="no-photo">${icon('photo')}<span>No photo</span></span>`;
-    const seller = l.seller ? `<span class="card-seller"><span>·</span><span>${l.seller}</span></span>` : '';
     const isNew = isNewHere(l.id);
-    const label = `${isNew ? 'New. ' : ''}${l.title}, ${money(l.price)}${l.priceWas ? `, price lowered from ${money(l.priceWas)}` : ''}, ${l.detail}${l.seller ? ', ' + l.seller : ''}, ${agoLong(l)}, ${l.area}${l.photo ? '' : ', no photo'}`;
-    const meta = l.priceWas
-      ? `<span class="card-meta is-drop">Price lowered from ${money(l.priceWas)}</span>`
-      : `<span class="card-meta">${isNew ? '<b class="new-tag">New</b> · ' : ''}${ago(l)} • ${esc(l.area)}</span>`;
+    const meta = [l.seller, l.area, ago(l)].filter(Boolean).join(' · ');
+    const label = `${isNew ? 'New. ' : ''}${l.title}, ${money(l.price)}${l.priceWas ? `, price lowered from ${money(l.priceWas)}` : ''}, ${l.detail}${l.seller ? ', ' + l.seller : ''}, ${l.area}, ${agoLong(l)}${l.photo ? '' : ', no photo'}`;
     return `<button type="button" class="card" data-action="open-details" data-id="${l.id}" data-fid="card-${l.id}" aria-label="${esc(label)}">
-      <span class="card-photo">${photo}<span class="price-badge">${money(l.price)}</span></span>
+      <span class="card-photo">${photo}${isNew ? '<span class="new-badge">New</span>' : ''}</span>
       <span class="card-text">
-        <span class="card-title">${esc(l.title)}</span>
-        <span class="card-detail"><span class="${l.miles == null && l.category === 'cars-trucks' ? 'c2' : ''}">${esc(l.detail)}</span>${seller}</span>
-        ${meta}
+        <span class="card-key">
+          <span class="card-title">${esc(l.title)}</span>
+          <span class="card-price">${money(l.price)}${l.priceWas ? ` <s class="card-was">${money(l.priceWas)}</s>` : ''}</span>
+          <span class="card-detail ${l.miles == null && l.category === 'cars-trucks' ? 'c2' : ''}">${esc(l.detail)}</span>
+        </span>
+        <span class="card-meta">${l.priceWas ? `<span class="is-drop">Price lowered</span> · ` : ''}${esc(meta)}</span>
       </span>
     </button>`;
   }
@@ -316,6 +326,17 @@
   function saveSearch() {
     if (matchedSaved()) return `<button type="button" class="quiet is-active" data-action="open-manage" data-fid="save-btn" aria-haspopup="dialog" aria-label="Search saved. Manage saved search">${icon('saved-search')}<span>Search saved</span></button>`;
     return `<button type="button" class="quiet" data-action="open-save" data-fid="save-btn" aria-haspopup="dialog">${icon('saved-search')}<span>Save search</span></button>`;
+  }
+  // Home: listings you opened before (stored on this device). Hidden until there is history.
+  function recentRow() {
+    const items = viewed.map(id => byId[id]).filter(l => l && !l.hidden && !state.removed.includes(l.id)).slice(0, 6);
+    if (!items.length) return '';
+    return `<section class="recent-viewed" aria-labelledby="rv-title">
+      <h2 class="t-sub-e" id="rv-title" style="margin:0">Recently viewed</h2>
+      <ul class="rv-list">${items.map(l => `<li><button type="button" class="rv-item" data-action="open-details" data-id="${l.id}" data-fid="rv-${l.id}" aria-label="${esc(l.title)}, ${money(l.price)}. Recently viewed">
+        ${l.photo ? `<img src="${l.photo}" alt="">` : `<span class="rv-nophoto">${icon('photo')}</span>`}
+        <span class="rv-text"><span class="rv-title">${esc(l.title)}</span><span class="rv-price">${money(l.price)}</span></span></button></li>`).join('')}</ul>
+    </section>`;
   }
   // Home: one entry for the most recent saved search; hidden when there is none.
   function continueEntry() {
@@ -361,7 +382,7 @@
   }
   const expandMapAvailable = () => true;
   function expandMapBtn() {
-    const inner = `${icon('map')}<span>Expand map</span>`;
+    const inner = `${icon('map')}<span>Map</span>`;
     return expandMapAvailable()
       ? `<button type="button" class="quiet map-toggle" data-action="map-expand" data-fid="map-toggle">${inner}</button>`
       : `<button type="button" class="quiet map-toggle" aria-disabled="true" data-action="noop" data-fid="map-toggle">${inner}</button>`;
@@ -485,34 +506,46 @@
     const home = state.screen === 'home';
     const results = state.screen === 'results';
     const sel = state.view === 'map' && state.selectedListingId && list.find(l => l.id === state.selectedListingId);
-    const also = alsoFiltered();
     const controls = home
       ? `<div class="sheet-controls is-home" style="align-items:stretch">
           <div class="handle-space"></div>
+          <div class="sheet-header">
+            <div class="header-text">
+              <h1 class="t-headline" style="margin:0">Listings near ${esc(loc().label)}</h1>
+              <p class="t-foot c2 header-scope" style="margin:0">Within ${state.radius} mi of ${esc(loc().label)} ${esc(loc().zip)}</p>
+            </div>
+            <button type="button" class="quiet map-toggle" data-action="grabber" data-fid="home-map-toggle" aria-pressed="${state.homeSheet !== 'expanded'}" aria-label="Show the map of the search area">${icon('map')}<span>${state.homeSheet === 'expanded' ? 'Map' : 'List'}</span></button>
+          </div>
           ${searchFieldIdle()}
           ${continueEntry()}
+          ${recentRow()}
+          ${filtersRow()}
           <div class="sheet-actions">${filtersBtn()}${unavailable('quiet', `${icon('saved-search')}<span>Saved searches</span>`, 'Saved searches')}</div>
-          ${also ? `<p class="also-filtered" style="margin:0">${esc(also)}</p>` : ''}
+          ${categoryNote()}
         </div>`
       : `<div class="sheet-controls">
           <div class="sheet-header" data-drag>
-            ${results ? `<p class="t-sub c2 header-scope" style="margin:0">${esc(scopeLine())}</p>` : `<h1 class="t-headline" id="browse-title" style="margin:0">${esc(catLabel(state.category))}</h1>`}
+            <div class="header-text">
+              ${results ? `<h1 class="t-headline" id="browse-title" style="margin:0">Search results</h1>` : `<h1 class="t-headline" id="browse-title" style="margin:0">${esc(catLabel(state.category))}</h1>`}
+              <p class="t-foot c2 header-scope" style="margin:0">${esc(results ? `${catLabel(state.category)} · ${loc().label} · ${state.radius} mi` : `${loc().label} · within ${state.radius} mi`)}</p>
+            </div>
             ${expandMapBtn()}
           </div>
           ${results ? searchFieldFilled() : searchFieldIdle()}
+          ${filtersRow()}
           <div class="sheet-actions">${filtersBtn()}${saveSearch()}</div>
-          ${also ? `<p class="also-filtered" style="margin:0">${esc(also)}</p>` : ''}
+          ${categoryNote()}
           ${savedLine()}
         </div>`;
     const summary = r ? { loading: 'Finding listings…', slow: 'Taking longer than usual', failed: 'Couldn’t load listings' }[r.status]
-      : state.query ? `${plural(list.length, 'result')} · ${state.query}` : `${plural(list.length, 'listing')} · ${catLabel(state.category)}`;
+      : [state.query ? plural(list.length, 'result') : plural(list.length, 'listing'), state.query || catLabel(state.category), hasPrice() ? priceLabel() : null, filterCount(noPrice()) ? `Filters (${filterCount()})` : null].filter(Boolean).join(' · ');
     const preview = sel ? `<div class="preview" role="group" aria-label="Selected listing">
-        <button type="button" class="preview-main" data-action="open-details" data-id="${sel.id}" data-fid="preview-open" aria-label="${esc(sel.title)}, ${money(sel.price)}, ${esc(sel.area)}, approximate location. Open details">
+        <button type="button" class="preview-main" data-action="open-details" data-id="${sel.id}" data-fid="preview-open" aria-label="${esc(sel.title)}, ${money(sel.price)}, about ${Math.max(1, Math.round(milesFrom(sel)))} miles from ${esc(loc().label)}, ${esc(sel.area)}. Open details">
           ${sel.photo ? `<img src="${sel.photo}" alt="">` : `<span class="preview-nophoto">${icon('photo')}</span>`}
           <span class="preview-text">
             <span class="t-headline preview-title">${esc(sel.title)}</span>
-            <span class="price-badge">${money(sel.price)}</span>
-            <span class="t-foot c2 preview-meta">${esc(sel.area)} · Approximate location</span>
+            <span class="card-price">${money(sel.price)}</span>
+            <span class="t-foot c2 preview-meta">About ${Math.max(1, Math.round(milesFrom(sel)))} mi from ${esc(loc().label)} · ${esc(sel.area)}</span>
           </span>
         </button>
         <button type="button" class="glass-btn" data-action="preview-dismiss" data-fid="preview-dismiss" aria-label="Dismiss preview">${icon('xmark-glass')}</button>
@@ -523,7 +556,7 @@
         ${home ? '' : `<button type="button" class="grabber-btn" data-action="grabber" data-drag data-fid="grabber" aria-label="${grabberLabel()}"></button>`}
         <div class="sheet-compact" data-drag>
           <h2 class="t-sub-e" style="margin:0" id="summary">${esc(summary)}</h2>
-          <button type="button" class="quiet map-toggle" data-action="map-collapse" data-fid="map-collapse">${icon('chevron-up')}<span>Collapse map</span></button>
+          <button type="button" class="quiet map-toggle" data-action="map-collapse" data-fid="map-collapse" aria-label="Show the list">${icon('chevron-up')}<span>List</span></button>
         </div>
         <div class="sheet-full">
           ${controls}
@@ -532,8 +565,7 @@
       </section>
       ${preview}
       <div class="scroll-edge"></div>
-      ${filtersRow()}
-      <p class="map-label is-map-label">Approximate listing locations · ${state.radius}-mile search area</p>
+      <p class="map-label is-map-label">${esc(loc().label)} · ${state.radius}-mile search area · approximate locations</p>
       ${mapControls()}
       ${mapNotice()}
       ${savedToast()}
@@ -565,8 +597,8 @@
   }
   function sheetTop(view = state.view) {
     const { top, bottom, h } = insets();
-    if (state.screen === 'home') return state.homeSheet === 'expanded' ? top + 88 : homeRestTop();
-    return view === 'map' ? h - (158 + bottom) : top + 88;
+    if (state.screen === 'home') return state.homeSheet === 'expanded' ? top + 8 : homeRestTop();
+    return view === 'map' ? h - (158 + bottom) : top + 8;
   }
   const grabberLabel = () => state.screen === 'home'
     ? (state.homeSheet === 'expanded' ? 'Listings sheet, expanded. Activate to show the map.' : 'Listings sheet. Activate to expand the listings.')
@@ -577,7 +609,9 @@
     const list = $('[data-scroll="list"]'); if (v === 'rest' && list) list.scrollTop = 0;
     applyFrame();
     const g = $('[data-fid="grabber"]'); if (g) g.setAttribute('aria-expanded', String(v === 'expanded'));
-    if (announceIt) announce(v === 'expanded' ? 'Listings expanded' : 'Map in view');
+    const mt = $('[data-fid="home-map-toggle"]');
+    if (mt) { mt.querySelector('span').textContent = v === 'expanded' ? 'Map' : 'List'; mt.setAttribute('aria-pressed', String(v !== 'expanded')); }
+    if (announceIt) announce(v === 'expanded' ? 'List in view' : 'Map in view');
   }
   function applyFrame({ animate = true } = {}) {
     const sheet = $('#dsheet');
@@ -617,6 +651,7 @@
     circleLayer = L.circle(c, { radius: state.radius * MILE_M, color: '#8610a8', weight: 1.5, opacity: 1, fillColor: '#8610a8', fillOpacity: 0.04, interactive: false }).addTo(lmap);
     centerLayer = L.marker(c, { icon: L.divIcon({ className: 'lf-icon map-centre', html: '<img src="assets/map/search-center.svg" alt="">', iconSize: [0, 0] }), interactive: false, keyboard: false });
     markerLayer = L.layerGroup().addTo(lmap);
+    L.control.scale({ imperial: true, metric: false, position: 'bottomleft', maxWidth: 120 }).addTo(lmap);   // judge travel distance
     lmap.setView(c, 9.5, { animate: false });
     // Gestures that the person makes mark the view as theirs, so screen changes don't snap it back.
     lmap.on('dragstart', () => { mapView.userMoved = true; });
@@ -637,7 +672,7 @@
     mapView.fitting = true;
     const done = () => { mapView.fitting = false; mapView.userMoved = false; };
     if (animate) { lmap.once('moveend', done); setTimeout(() => { if (mapView.fitting) done(); }, 900); }   // no move → no moveend
-    lmap.fitBounds(circleLayer.getBounds(), { paddingTopLeft: [12, top + 52], paddingBottomRight: [12, Math.max(24, h - sheetY + 10)], animate, maxZoom: 13 });
+    lmap.fitBounds(circleLayer.getBounds(), { paddingTopLeft: [12, top + 16], paddingBottomRight: [12, Math.max(24, h - sheetY + 10)], animate, maxZoom: 13 });
     if (!animate) done();
   }
   // Called on every discovery render: updates the circle and markers in place; re-frames only when the applied
@@ -661,7 +696,7 @@
     if (!lmap || state.view !== 'map' || !state.selectedListingId) return;
     const l = byId[state.selectedListingId]; if (!l) return;
     const { top, h, bottom } = insets();
-    lmap.panInside(l.latLng, { paddingTopLeft: [70, top + 150], paddingBottomRight: [70, (158 + bottom) + 130] });
+    lmap.panInside(l.latLng, { paddingTopLeft: [70, top + 160], paddingBottomRight: [70, (158 + bottom) + 130] });
   }
   function refreshMapNotice() { if (isDiscovery()) refresh(); }
   function mapNotice() {
@@ -709,7 +744,7 @@
       sheet.classList.add('is-dragging');
     }
     if (drag.home) {
-      const { top: t } = insets(), lo = t + 88, hi = homeRestTop();
+      const { top: t } = insets(), lo = t + 8, hi = homeRestTop();
       sheet.style.top = Math.min(hi, Math.max(lo, drag.top0 + dy)) + 'px';
       e.preventDefault();
       return;
@@ -761,7 +796,7 @@
     }
     e.preventDefault();
     const { top: t } = insets();
-    $('#dsheet').style.top = Math.min(homeRestTop(), Math.max(t + 88, tdrag.top0 + dy)) + 'px';
+    $('#dsheet').style.top = Math.min(homeRestTop(), Math.max(t + 8, tdrag.top0 + dy)) + 'px';
   }, { passive: false });
   appEl.addEventListener('touchend', () => {
     const d = tdrag; tdrag = null;
@@ -848,6 +883,45 @@
       </div>
       ${on && l.priceWas ? `<button type="button" class="text-btn stop-updates" data-action="stop-updates" data-fid="stop-updates">Found your car? Stop updates</button>` : ''}`;
   }
+  // Seller-reported problems: exact phrases from the seller's description, shown near the price. Nothing is inferred
+  // beyond what the seller wrote; the full description stays below with those phrases marked.
+  function disclosureCard(d) {
+    if (!d.disclosures || !d.disclosures.length) return '';
+    const tow = d.disclosures.some(q => /tow/i.test(q));
+    return `<section class="disclosure" aria-labelledby="disc-title">
+      <div class="disc-head">${icon('alert', 'disc-icon')}<h2 class="t-headline" id="disc-title" style="margin:0">Seller-reported problems</h2></div>
+      <ul class="disc-list">${d.disclosures.map(q => `<li class="t-body">“${esc(q)}”</li>`).join('')}</ul>
+      ${tow ? `<p class="disc-implication t-sub-e" style="margin:0">You can’t drive it home. The seller says it will need to be towed.</p>` : ''}
+      <p class="t-foot c2" style="margin:0">Quoted from the seller’s description below.</p>
+    </section>`;
+  }
+  function markDisclosures(text, d) {
+    let html = esc(text);
+    (d.disclosures || []).forEach(q => { html = html.replace(esc(q), `<mark>${esc(q)}</mark>`); });
+    return html;
+  }
+  // Questions worth asking before a visit: one per detail the seller didn't provide, plus the disclosed problems.
+  function suggestedQuestions(l, d) {
+    const f = d.facts || {}, q = [];
+    if ((d.disclosures || []).some(x => /tow/i.test(x))) q.push('Can I pick it up with a tow truck, and when?');
+    if ((d.disclosures || []).some(x => /gear|transmission/i.test(x))) q.push('Has a mechanic looked at the transmission?');
+    if (l.category === 'cars-trucks') {
+      if (!f['Title status']) q.push('Is the title clean and in your name?');
+      if (!f.Condition) q.push('Any rust, accidents or warning lights?');
+      if (l.miles == null) q.push('What’s the current mileage?');
+      if (q.length < 3) q.push('Do you have service records?');
+    }
+    q.push('Is it still available?');
+    return q.slice(0, 4);
+  }
+  function questionsCard(l, d) {
+    const qs = suggestedQuestions(l, d), picked = state.details.questions || (state.details.questions = qs.slice(0, 2));
+    return `<section class="questions" aria-labelledby="q-title">
+      <h2 class="t-title3" id="q-title" style="margin:0">Ask before you visit</h2>
+      <p class="t-foot c2" style="margin:0">Pick questions to add to your message.</p>
+      <div class="q-chips">${qs.map(q => `<button type="button" class="q-chip" data-action="toggle-question" data-q="${esc(q)}" aria-pressed="${picked.includes(q)}">${picked.includes(q) ? icon('checkmark', 'q-check') : ''}<span>${esc(q)}</span></button>`).join('')}</div>
+    </section>`;
+  }
   function screenDetails() {
     const l = byId[state.details.id];
     if (sim.removedId === l.id) {
@@ -878,49 +952,56 @@
     const isSaved = saved.includes(l.id);
     const { ids } = state.details;
     const idx = ids.indexOf(l.id);
-    const pickup = d.pickupMap
-      ? `<img class="pm-img" src="assets/map/pickup-map.png" alt="Map of the approximate pickup area in Northeast Minneapolis">`
-      : `<img class="pm-metro" src="assets/map/metro-map.png" alt="Map of the approximate pickup area in ${esc(areaName(l))}" style="left:calc(50% - ${(l.mapPx[0] * PX).toFixed(2)}px);top:${(75 - l.mapPx[1] * PX).toFixed(2)}px">`;
+    const sellerLabel = l.seller === 'Dealer' ? 'Dealer' : l.seller === 'Owner' ? 'By owner' : 'Seller type not stated';
+    const away = l.latLng ? `About ${Math.max(1, Math.round(milesFrom(l)))} mi from ${loc().label}` : 'Outside the Minneapolis search area';
     return `<div class="details" role="dialog" aria-modal="true" aria-labelledby="details-title">
       <div class="details-scroll" data-scroll="details">
         <div class="gallery">
           <div class="gallery-photo">
             ${l.photo ? `<img class="gallery-img" src="${l.photo}" alt="${esc(title)}, photo 1 of ${count}">` : `<span class="no-photo is-gallery">${icon('photo')}<span>No photo provided</span></span>`}
-            <span class="price-badge">${money(l.price)}</span>
-            ${l.photo ? `<span class="photo-counter">Photo 1 of ${count}</span>` : ''}
+            ${l.photo ? `<span class="photo-counter" aria-hidden="true">1/${count}</span>` : ''}
           </div>
-          ${l.photo && count > 1 ? `<div class="dots" aria-hidden="true">${Array.from({ length: count }, (_, i) => `<span class="${i ? '' : 'is-current'}"></span>`).join('')}</div>` : ''}
+          ${ids.length > 1 ? `<div class="pager" role="group" aria-label="Results">
+            <span class="t-foot c2" aria-live="polite">${idx + 1} of ${ids.length} results</span>
+            <span class="pager-btns">
+              <button type="button" class="pager-btn" data-action="details-step" data-dir="-1" data-fid="details-prev" aria-label="Previous listing" ${idx <= 0 ? 'disabled' : ''}>${icon('chevron-left')}</button>
+              <button type="button" class="pager-btn" data-action="details-step" data-dir="1" data-fid="details-next" aria-label="Next listing" ${idx >= ids.length - 1 ? 'disabled' : ''}>${icon('chevron-right')}</button>
+            </span>
+          </div>` : ''}
         </div>
         <div class="title-block">
           <h1 class="t-title1" id="details-title" style="margin:0">${esc(title)}</h1>
-          <p class="t-sub c2" style="margin:0">Posted ${ago(l)}${l.seller ? ` • By ${l.seller.toLowerCase()}` : ''}</p>
-          ${l.priceWas ? `<p class="t-sub-e price-drop-line" style="margin:0">Price lowered from ${money(l.priceWas)} on ${fmtDate(l.priceDropOn)}</p>` : ''}
+          <p class="details-price" style="margin:0"><span class="price-text">${money(l.price)}</span>${l.priceWas ? ` <span class="t-sub-e price-drop-line">Lowered from ${money(l.priceWas)} on ${fmtDate(l.priceDropOn)}</span>` : ''}</p>
+          <p class="t-body" style="margin:0">${esc(l.detail)}</p>
+          <p class="t-sub c2" style="margin:0">${esc(sellerLabel)} · ${esc(areaName(l))} · Posted ${ago(l)}</p>
+          <p class="t-foot c2 trust-note" style="margin:0">Owner or dealer is as the seller posted it; Craigslist doesn’t verify sellers.</p>
         </div>
+        ${disclosureCard(d)}
         ${priceAlertCard(l, isSaved)}
-        <div class="facts" role="group" aria-label="Seller-provided details">${rows.join('')}<p class="t-foot c2" style="margin:0">Seller-provided details</p></div>
-        ${d.description ? `<div class="desc"><h2 class="t-title3" style="margin:0">Description</h2><p class="t-body" style="margin:0">${esc(d.description)}</p><p class="t-foot c2" style="margin:0">Seller’s text, shown as written</p></div>` : ''}
+        <div class="facts" role="group" aria-label="Seller-provided details">${rows.join('')}<p class="t-foot c2" style="margin:0">Seller-provided details. “Not provided” means the seller didn’t say.</p></div>
+        ${questionsCard(l, d)}
+        ${d.description ? `<div class="desc"><h2 class="t-title3" style="margin:0">Description</h2><p class="t-body" style="margin:0">${markDisclosures(d.description, d)}</p><p class="t-foot c2" style="margin:0">Seller’s text, shown as written</p></div>` : ''}
         <div class="pickup">
-          <h2 class="t-title3" style="margin:0">Approximate pickup area</h2>
-          <div><p class="t-body" style="margin:0">${esc(areaName(l))}</p><p class="t-sub c2" style="margin:0">General area only, not an exact address. The seller shares the meeting location when you arrange a time.</p></div>
-          <div class="pickup-map">${pickup}<img class="pm-area" src="assets/map/pickup-area-fill.svg" alt=""></div>
-          ${unavailable('open-maps', `${icon('map-purple', 'om-map')}<span>Open in Maps</span>${icon('external', 'om-ext')}`, 'Open in Maps')}
+          <h2 class="t-title3" style="margin:0">Approximate location</h2>
+          <button type="button" class="loc-btn" data-action="open-approx" data-fid="open-approx" aria-haspopup="dialog">
+            ${icon('map-purple', 'om-map')}<span class="loc-text"><span class="t-body">View approximate location</span><span class="t-foot c2">${esc(areaName(l))} · ${esc(away)}</span></span>${icon('chevron', 'ic-chevron')}
+          </button>
+          <p class="t-foot c2" style="margin:0">General area only, not an exact address. The seller shares the meeting place when you arrange a time.</p>
         </div>
+        ${d.sourceNote ? `<p class="t-foot c2 source-note" style="margin:0">${esc(d.sourceNote)}</p>` : ''}
         <div class="details-end" aria-hidden="true"></div>
       </div>
       <div class="details-fade-top"></div>
       <div class="modal-toolbar">
         <button type="button" class="glass-btn" data-action="details-close" data-fid="details-close" aria-label="Close">${icon('xmark-glass')}</button>
-        <button type="button" class="glass-btn" data-action="toggle-save" data-fid="save-star" aria-pressed="${isSaved}" aria-label="Save to Favorites">${icon(isSaved ? 'star-fill' : 'star-outline')}</button>
+        <div class="toolbar-right">
+          <button type="button" class="glass-btn" data-action="toggle-save" data-fid="save-star" aria-pressed="${isSaved}" aria-label="Save to Favorites">${icon(isSaved ? 'star-fill' : 'star-outline')}</button>
+          <button type="button" class="glass-btn" data-action="open-more" data-fid="more-btn" aria-haspopup="menu" aria-expanded="false" aria-label="More actions">${icon('more')}</button>
+        </div>
       </div>
-      ${ids.length > 1 ? `<div class="listing-nav">
-        <button type="button" class="glass-btn" data-action="details-step" data-dir="-1" data-fid="details-prev" aria-label="Previous listing" ${idx <= 0 ? 'disabled' : ''}>${icon('chevron-left')}</button>
-        <span class="t-sub-e" aria-live="polite">Listing ${idx + 1} of ${ids.length}</span>
-        <button type="button" class="glass-btn" data-action="details-step" data-dir="1" data-fid="details-next" aria-label="Next listing" ${idx >= ids.length - 1 ? 'disabled' : ''}>${icon('chevron-right')}</button>
-      </div>` : ''}
       <div class="contact-fade"></div>
       <div class="contact">
-        <p class="t-sub c2" style="margin:0">Confirm availability and the meeting location with the seller. Inspect the ${isCar ? 'vehicle' : 'item'} before paying.</p>
-        ${unavailable('primary-btn', 'Contact seller', 'Contact seller')}
+        <button type="button" class="primary-btn contact-btn" data-action="open-contact" data-fid="contact-btn" aria-haspopup="dialog">Contact seller</button>
       </div>
     </div>`;
   }
@@ -1185,15 +1266,75 @@
       { label: 'Close without changes', footer: `<button type="button" class="primary-btn" data-action="manage-done" data-fid="manage-done">Done</button>` });
   }
 
-  const SHEETS = { save: sheetSave, manage: sheetManage, category: sheetCategory, location: sheetLocation, radius: sheetRadius, price: sheetPrice, filters: sheetFilters, sort: menuSort };
-  const isMenu = o => o && o.type === 'sort';
+  // Contact seller: the decision point. Trust guidance sits here, proportionate and specific to the listing.
+  function sheetContact() {
+    const l = byId[state.details.id], d = D.details[l.id] || {}, step = state.overlay.step || 'decide';
+    const tow = (d.disclosures || []).some(q => /tow/i.test(q));
+    const name = d.title || l.title;
+    if (step === 'sent') {
+      return sheetFrame('Email the seller', `<div class="contact-done">
+          <p class="t-body" style="margin:0"><b>Prototype:</b> your mail app would open with this message. Nothing is sent from the prototype.</p>
+          <div class="draft"><p class="t-foot c2" style="margin:0">Subject</p><p class="t-body" style="margin:0">${esc(name)}</p>
+          <p class="t-foot c2" style="margin:8px 0 0">Message</p><p class="t-body" style="margin:0">Hi, I’m interested in your ${esc(l.title)}.${(state.details.questions || []).map(q => ' ' + esc(q)).join('')} When could I see it?</p></div>
+          <p class="t-foot c2" style="margin:0">Craigslist relays email so your address stays private.</p>
+        </div>`, { label: 'Close', footer: `<button type="button" class="primary-btn" data-action="sheet-close" data-fid="contact-done">Done</button>` });
+    }
+    const tips = [
+      tow ? `<li><b>Plan for a tow.</b> The seller says it “will need to be towed”, so it can’t be driven home.</li>` : `<li><b>See it in person first.</b> Look it over and ask for a test drive before you agree on a price.</li>`,
+      `<li><b>Meet somewhere public</b> in daylight, and bring someone if you can.</li>`,
+      `<li><b>Don’t send a deposit</b> or pay before you’ve seen it. Craigslist doesn’t hold payments.</li>`
+    ];
+    return sheetFrame('Contact seller', `<div class="contact-listing">${l.photo ? `<img src="${l.photo}" alt="">` : `<span class="preview-nophoto is-small">${icon('photo')}</span>`}
+        <div><p class="t-headline" style="margin:0">${esc(name)}</p><p class="t-sub c2" style="margin:0">${money(l.price)} · ${l.seller === 'Dealer' ? 'Dealer' : l.seller === 'Owner' ? 'By owner' : 'Seller type not stated'} · ${esc(areaName(l))}</p></div></div>
+      <h3 class="t-headline" style="margin:0">Before you reach out</h3>
+      <ul class="trust-list">${tips.join('')}</ul>
+      ${(state.details.questions || []).length ? `<p class="t-foot c2" style="margin:0">Your message will ask: ${esc(state.details.questions.join(' '))}</p>` : ''}`,
+      { label: 'Close without contacting', footer: `<button type="button" class="primary-btn contact-btn" data-action="contact-email" data-fid="contact-email">Email the seller</button>
+        <button type="button" class="text-btn" data-action="sheet-close" data-fid="contact-skip" style="align-self:center">Not now</button>` });
+  }
+  function sheetApprox() {
+    const l = byId[state.details.id];
+    const body = l.latLng
+      ? `<div id="approx-map" class="approx-map is-loading" role="img" aria-label="Map of the approximate area around ${esc(areaName(l))}, about ${Math.max(1, Math.round(milesFrom(l)))} miles from ${esc(loc().label)}"></div>
+         <p class="t-body" style="margin:0"><b>${esc(areaName(l))}</b> · about ${Math.max(1, Math.round(milesFrom(l)))} mi from ${esc(loc().label)} ${esc(loc().zip)}</p>
+         <p class="t-foot c2" style="margin:0">The shaded area is approximate (about 1 mile across). The seller shares the exact meeting place when you arrange a time.</p>`
+      : `<p class="t-body" style="margin:0"><b>${esc(areaName(l))}</b></p>
+         <p class="t-foot c2" style="margin:0">This example comes from a listing outside Minneapolis, so it isn’t placed on the Minneapolis map.</p>`;
+    return sheetFrame('Approximate location', body, { label: 'Close map' });
+  }
+  const REPORT_REASONS = ['Prohibited item', 'Scam or fraud', 'Wrong category', 'Spam or duplicate'];
+  function sheetReport() {
+    if (state.overlay.step === 'done') {
+      return sheetFrame('Report listing', `<p class="t-body" style="margin:0"><b>Report recorded.</b> Thanks for flagging “${esc((D.details[state.details.id] || {}).title || byId[state.details.id].title)}”.</p>
+        <p class="t-foot c2" style="margin:0">Prototype only: nothing is sent to Craigslist.</p>`, { label: 'Close', footer: `<button type="button" class="primary-btn" data-action="sheet-close" data-fid="report-done">Done</button>` });
+    }
+    const r = state.overlay.reason;
+    return sheetFrame('Report listing', `<p class="t-sub c2" style="margin:0">Why are you reporting this listing?</p>
+      <form class="report-form" data-form="report" action="#" novalidate role="radiogroup" aria-label="Reason">
+        ${REPORT_REASONS.map(x => `<label class="report-opt ${x === r ? 'is-on' : ''}"><input type="radio" name="report" value="${esc(x)}" ${x === r ? 'checked' : ''}><span class="t-body">${esc(x)}</span>${x === r ? icon('checkmark', 'ic-check') : ''}</label>`).join('')}
+      </form>`, { label: 'Cancel report', footer: `<button type="button" class="primary-btn" data-action="report-submit" data-fid="report-submit" ${r ? '' : 'disabled'}>Report</button>` });
+  }
+  function menuMore() {
+    const r = state.overlay.rect, appRect = appEl.getBoundingClientRect();
+    const zoom = appRect.width / appEl.offsetWidth || 1;
+    const top = (r.bottom - appRect.top) / zoom + 6, right = Math.max((appRect.right - r.right) / zoom, 12);
+    return `<div class="menu-catcher" data-action="sheet-close"></div>
+      <div class="menu anim-fade" role="menu" aria-label="More actions" style="top:${top.toFixed(0)}px;right:${right.toFixed(0)}px">
+        <button type="button" class="menu-item" role="menuitem" data-action="copy-link" data-fid="menu-copy"><span>Copy link</span>${icon('link')}</button>
+        <button type="button" class="menu-item is-destructive" role="menuitem" data-action="open-report" data-fid="menu-report"><span>Report listing</span>${icon('flag')}</button>
+      </div>`;
+  }
+
+  const SHEETS = { contact: sheetContact, approx: sheetApprox, report: sheetReport, more: menuMore, save: sheetSave, manage: sheetManage, category: sheetCategory, location: sheetLocation, radius: sheetRadius, price: sheetPrice, filters: sheetFilters, sort: menuSort };
+  const isMenu = o => o && (o.type === 'sort' || o.type === 'more');
 
   // ---------- Rendering ----------
 
   function render({ resetScroll = false, overlay = true } = {}) {
     const prevList = $('[data-scroll="list"]'), prevFilters = $('.filters');
     const keep = !resetScroll && isDiscovery() && appEl.dataset.screen && isDiscovery(appEl.dataset.screen);
-    const listY = keep && prevList ? prevList.scrollTop : 0, filterX = keep && prevFilters ? prevFilters.scrollLeft : 0;
+    // The pill row keeps its horizontal position across result refreshes (so an applied price stays in view).
+    const listY = keep && prevList ? prevList.scrollTop : 0, filterX = prevFilters && isDiscovery() ? prevFilters.scrollLeft : 0;
     const a = document.activeElement, hadFocus = a && screenEl.contains(a) ? (a.dataset.fid || (a.id ? '#' + a.id : null)) : null;
     screenEl.innerHTML = SCREENS[state.screen]();
     appEl.classList.toggle('on-home', state.screen === 'home');
@@ -1219,6 +1360,7 @@
     else { const h = $('#net-title') || $('#results-count'); if (h) h.focus({ preventScroll: true }); }
   }
   function renderOverlay() {
+    if (!state.overlay || state.overlay.type !== 'approx') unmountApproxMap();
     const o = state.overlay;
     overlayEl.innerHTML = o ? SHEETS[o.type]() : '';
     screenEl.inert = !!o && !isMenu(o);
@@ -1241,7 +1383,7 @@
       listScrollY: list ? list.scrollTop : 0, filterRowScrollX: filters ? filters.scrollLeft : 0, fid };
   }
   function restore(snap) {
-    Object.assign(state, { screen: snap.screen, view: snap.view || 'list', homeSheet: snap.homeSheet || 'rest', pan: snap.pan || { x: 0, y: 0 }, selectedListingId: snap.selectedListingId, expandedCluster: snap.expandedCluster || null });
+    Object.assign(state, { screen: snap.screen, view: snap.view || 'list', homeSheet: snap.homeSheet || 'expanded', pan: snap.pan || { x: 0, y: 0 }, selectedListingId: snap.selectedListingId, expandedCluster: snap.expandedCluster || null });
     if (state.selectedListingId && !shown().some(l => l.id === state.selectedListingId)) state.selectedListingId = null;
     render({ resetScroll: true });
     const list = $('[data-scroll="list"]'), filters = $('.filters');
@@ -1254,11 +1396,12 @@
     const el = fid && filters.querySelector(`[data-fid="${fid}"]`);
     if (!el) { filters.scrollLeft = 0; return; }
     const pill = el.closest('.pill');
-    filters.scrollLeft = Math.max(0, pill.offsetLeft + pill.offsetWidth + 16 - filters.clientWidth);
+    const left = pill.getBoundingClientRect().left - filters.getBoundingClientRect().left + filters.scrollLeft;
+    filters.scrollLeft = Math.max(0, left + pill.offsetWidth * zoomFactor() + 20 - filters.clientWidth * zoomFactor()) / zoomFactor();
   }
   function showList(fid) {
     state.screen = listScreen();
-    state.view = 'list'; state.homeSheet = 'rest';
+    state.view = 'list'; state.homeSheet = 'expanded';
     state.selectedListingId = null; state.expandedCluster = null; state.pan = { x: 0, y: 0 };
     request({ fresh: true });
     scrollFiltersTo(hasPrice() ? 'pill-price' : null);
@@ -1266,6 +1409,7 @@
   }
   // After an applied change (filters, location, proximity, price): same screen and view, new request.
   function rerun(focus, { scrollTo } = {}) {
+    state.catNote = null;
     state.expandedCluster = null; state.pan = { x: 0, y: 0 };
     request({ fresh: true });
     if (scrollTo !== undefined) scrollFiltersTo(scrollTo);
@@ -1325,12 +1469,13 @@
     state.draftLocation = state.location; state.draftRadius = state.radius;
     state.overlay = { type, focusReturn: trigger && trigger.dataset.fid, rect: trigger ? trigger.getBoundingClientRect() : null, ...extra };
     renderOverlay();
-    if (type === 'sort') { trigger.setAttribute('aria-expanded', 'true'); (overlayEl.querySelector('[aria-checked="true"]') || overlayEl.querySelector('.menu-item')).focus(); return; }
+    if (type === 'sort' || type === 'more') { trigger.setAttribute('aria-expanded', 'true'); (overlayEl.querySelector('[aria-checked="true"]') || overlayEl.querySelector('.menu-item')).focus(); return; }
     if (type === 'price' && !hasPrice()) { $('#price-max').focus(); return; }
     const sel = overlayEl.querySelector('.crow.is-selected, .seg.is-on input');
     if (sel) sel.focus(); else focusFirst(overlayEl.querySelector('[role="dialog"]'));
   }
   function closeOverlay() {
+    unmountApproxMap();
     const fid = state.overlay && state.overlay.focusReturn;
     state.overlay = null;                                   // discard drafts
     state.price.draft = { ...state.price.applied };
@@ -1342,6 +1487,20 @@
     focusFid(fid);
   }
   function dismissOverlay() { state.overlay = null; renderOverlay(); }
+  let approxMap = null;
+  function mountApproxMap() {
+    const el = document.getElementById('approx-map'), l = byId[state.details.id];
+    if (!el || !window.L || !l.latLng) return;
+    approxMap = L.map(el, { zoomControl: true, attributionControl: true, scrollWheelZoom: false }).setView(l.latLng, 12);
+    approxMap.attributionControl.setPrefix(false);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' }).addTo(approxMap);
+    L.circle(l.latLng, { radius: 800, color: '#8610a8', weight: 1.5, fillColor: '#8610a8', fillOpacity: 0.12, interactive: false }).addTo(approxMap);
+    L.marker(loc().latLng, { icon: L.divIcon({ className: 'lf-icon map-centre', html: '<img src="assets/map/search-center.svg" alt="">', iconSize: [0, 0] }), interactive: false, keyboard: false }).addTo(approxMap);
+    approxMap.fitBounds(L.latLngBounds([l.latLng, loc().latLng]).pad(0.35), { maxZoom: 13 });
+    let ok = false;
+    approxMap.eachLayer(layer => { if (layer.on && layer.getTileUrl) { layer.on('load', () => { ok = true; el.classList.remove('is-loading'); }); layer.on('tileerror', () => setTimeout(() => { if (!ok) { el.classList.remove('is-loading'); el.classList.add('is-failed'); } }, 1500)); } });
+  }
+  function unmountApproxMap() { if (approxMap) { approxMap.remove(); approxMap = null; } }
   function rerenderDetails(fid) {
     const sc = $('.details-scroll'), y = sc ? sc.scrollTop : 0;
     render({ overlay: false });
@@ -1465,8 +1624,18 @@
     recents = [{ query, scope }, ...recents.filter(r => JSON.stringify([r.query.trim().toLowerCase(), r.scope]) !== key)].slice(0, 8);
     store.set('recents-v3', recents);
   }
+  // When the category changes, values that only apply to Cars & trucks are cleared; the note says what changed.
+  function categoryNote() {
+    if (!state.catNote) return '';
+    return `<p class="cat-note t-foot" role="status" style="margin:0">${esc(state.catNote)}</p>`;
+  }
   function setCategory(id) {
     if (state.category === id) return;
+    const before = activeExtras(state.extras.applied, state.category);
+    const cleared = [before.yearMin != null || before.yearMax != null ? 'year' : null, before.mileage ? 'mileage' : null, before.make ? 'make and model' : null].filter(Boolean);
+    state.catNote = isCars(state.category) && !isCars(id) && cleared.length
+      ? `Cleared ${cleared.join(', ')} (Cars & trucks only). Kept ${[hasPrice() ? 'price' : null, 'distance', before.seller ? 'seller type' : null].filter(Boolean).join(', ')}.`
+      : null;
     state.category = id;
     // Vehicle filters only belong to Cars & trucks; seller type and price carry over.
     if (!isCars(id)) state.extras.applied = { ...noExtras(), seller: state.extras.applied.seller };
@@ -1577,6 +1746,12 @@
       dismissOverlay();
       rerun('filters-btn');
     },
+    'extra-remove'(el) {
+      const k = el.dataset.key, x = state.extras.applied;
+      if (k === 'year') { x.yearMin = null; x.yearMax = null; } else if (k === 'make') { x.make = null; x.model = null; } else x[k] = null;
+      state.extras.draft = { ...x };
+      rerun('filters-btn', { scrollTo: null });
+    },
     'extras-clear-applied'() {
       state.extras.applied = noExtras(); state.extras.draft = noExtras();
       state.price.applied = noPrice(); state.price.draft = noPrice();
@@ -1585,6 +1760,7 @@
 
     // Details
     'open-details'(el) {
+      noteViewed(el.dataset.id);
       state.returnTo = snapshot(el.dataset.fid);
       const ids = shown().map(l => l.id);
       const ss = matchedSaved();
@@ -1608,6 +1784,31 @@
       const snap = state.returnTo; state.returnTo = null; state.details = null;
       if (snap.selectedListingId === id && state.removed.includes(id)) { snap.selectedListingId = null; snap.fid = null; }
       restore(snap);
+    },
+    'toggle-question'(el) {
+      const q = el.dataset.q, d = state.details; d.questions = d.questions || [];
+      d.questions = d.questions.includes(q) ? d.questions.filter(x => x !== q) : [...d.questions, q];
+      const on = d.questions.includes(q); el.setAttribute('aria-pressed', String(on));
+      el.innerHTML = `${on ? icon('checkmark', 'q-check') : ''}<span>${esc(q)}</span>`;
+      announce(on ? 'Added to your message' : 'Removed from your message');
+    },
+    'open-contact'(el) { openOverlay('contact', el, { step: 'decide' }); },
+    'contact-email'(el) {
+      el.disabled = true; el.setAttribute('aria-busy', 'true'); el.innerHTML = `${spinner()}<span>Opening mail…</span>`;
+      setTimeout(() => { if (!state.overlay || state.overlay.type !== 'contact') return; state.overlay.step = 'sent'; renderOverlay(); focusFid('contact-done'); announce('Prototype: your mail app would open. Nothing is sent.'); }, 700);
+    },
+    'open-approx'(el) { openOverlay('approx', el); mountApproxMap(); },
+    'open-more'(el) { openOverlay('more', el); el.setAttribute('aria-expanded', 'true'); },
+    'open-report'() {
+      const fid = state.overlay.focusReturn; dismissOverlay();
+      const b = $('[data-fid="more-btn"]'); if (b) b.setAttribute('aria-expanded', 'false');
+      openOverlay('report', $(`[data-fid="${fid}"]`) || b, { reason: null });
+    },
+    'report-submit'() { if (!state.overlay.reason) return; state.overlay.step = 'done'; renderOverlay(); focusFid('report-done'); announce('Report recorded. Prototype only.'); },
+    'copy-link'() {
+      const url = `${location.origin}${location.pathname}?listing=${state.details.id}`;
+      try { navigator.clipboard && navigator.clipboard.writeText(url); } catch (_) { /* ignore */ }
+      closeOverlay(); announce('Link copied');
     },
     'toggle-save'() {
       const id = state.details.id;
@@ -1789,6 +1990,12 @@
   });
   appEl.addEventListener('change', e => {
     const t = e.target;
+    if (state.overlay && state.overlay.type === 'report' && t.name === 'report') {
+      state.overlay.reason = t.value;
+      const b = overlayEl.querySelector('[data-action="report-submit"]'); if (b) b.disabled = false;
+      overlayEl.querySelectorAll('.report-opt').forEach(o => { const on = o.querySelector('input').checked; o.classList.toggle('is-on', on); });
+      return;
+    }
     if (state.overlay && ['save', 'manage'].includes(state.overlay.type) && t.name === 'alerts') {
       state.overlay.alerts = t.value;
       overlayEl.querySelectorAll('.seg').forEach(x => x.classList.toggle('is-on', x.querySelector('input').checked));
@@ -1809,7 +2016,7 @@
   document.addEventListener('keydown', e => {
     const o = state.overlay;
     if (isMenu(o)) {
-      const items = [...overlayEl.querySelectorAll('.menu-item')], i = items.indexOf(document.activeElement);
+      const items = [...overlayEl.querySelectorAll('.menu-item:not([aria-disabled="true"])')], i = items.indexOf(document.activeElement);
       const next = { ArrowDown: (i + 1) % items.length, ArrowUp: (i - 1 + items.length) % items.length, Home: 0, End: items.length - 1 }[e.key];
       if (next != null) { items[next].focus(); e.preventDefault(); return; }
       if (e.key === 'Tab') { e.preventDefault(); closeOverlay(); return; }
@@ -1887,9 +2094,46 @@
 
   document.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', () => demoEvent(b.dataset.demo)));
   if (['new-match', 'price-drop'].includes(params.get('demo'))) setTimeout(() => demoEvent(params.get('demo')), 1200);
+  // Presentation demo links: returning-buyer Home, a specific listing (e.g. the Acura disclosure example), larger text.
+  function seedReturning() {
+    const now = Date.now();
+    const crit = { query: 'Volkswagen Golf', category: 'cars-trucks', location: 'mpls', radius: 25, price: { min: null, max: 10000 }, extras: { ...noExtras() } };
+    if (!savedSearches.some(x => critKey(x.crit) === critKey(crit))) savedSearches = [{ id: 'S' + now.toString(36), crit, alerts: 'off', savedAt: now, lastViewedAt: now }, ...savedSearches];
+    persistSaved();
+    // Demo of a prior visit: two listings the buyer opened last time (real history replaces this as they browse).
+    if (!viewed.length) { viewed = ['L01', 'L03']; store.set('recently-viewed-v1', viewed); }
+    if (isDiscovery()) refresh();
+  }
+  function setFirstVisit() {
+    savedSearches = []; persistSaved(); state.savedView = null; state.savedToast = null;
+    viewed = []; store.set('recently-viewed-v1', viewed);
+    if (isDiscovery()) refresh();
+  }
+  function openListing(id) {
+    if (!byId[id]) return;
+    state.returnTo = isDiscovery() ? snapshot('search-field') : null;
+    if (!state.returnTo) { state.screen = listScreen(); render({ resetScroll: true }); state.returnTo = snapshot('search-field'); }
+    state.details = { id, ids: [id], fromSaved: null };
+    state.screen = 'details'; render(); focusFid('details-close');
+  }
+  function setTextSize(large) {
+    appEl.classList.toggle('text-large', !!large);
+    const t = document.getElementById('demo-text'); if (t) t.checked = !!large;
+    if (isDiscovery()) applyFrame({ animate: false });
+  }
+  if (params.get('home') === 'returning') seedReturning();
+  if (params.get('home') === 'first') setFirstVisit();
+  if (params.get('text') === 'large') setTextSize(true);
+  if (params.get('listing')) setTimeout(() => openListing(params.get('listing')), 50);
+  document.querySelectorAll('[data-home-demo]').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.homeDemo === 'returning') seedReturning(); else setFirstVisit();
+    if (state.screen !== 'home') { state.query = ''; setCategory('all'); state.price.applied = noPrice(); state.extras.applied = noExtras(); showList('search-field'); }
+  }));
+  const acuraBtn = document.getElementById('demo-acura'); if (acuraBtn) acuraBtn.addEventListener('click', () => openListing('L15'));
+  const textChk = document.getElementById('demo-text'); if (textChk) textChk.addEventListener('change', e => setTextSize(e.target.checked));
 
   window.CL_PROTO = {
-    demo: demoEvent, get saved() { return JSON.parse(JSON.stringify({ savedSearches, priceAlerts, demo })); },
+    demo: demoEvent, openListing, seedReturning, setFirstVisit, setTextSize, card: id => card(byId[id]), get saved() { return JSON.parse(JSON.stringify({ savedSearches, priceAlerts, demo })); },
     get state() { return JSON.parse(JSON.stringify(state)); }, ids: () => shown().map(l => l.id), sim, milesFrom: id => milesFrom(byId[id]),
     // Test hook: read the live map (one instance) without changing it.
     map: () => lmap && { center: lmap.getCenter(), zoom: lmap.getZoom(), circle: { center: circleLayer.getLatLng(), radius: circleLayer.getRadius() }, containers: document.querySelectorAll('.leaflet-container').length, id: lmap._leaflet_id, userMoved: mapView.userMoved, touchZoom: lmap.touchZoom.enabled(), dragging: lmap.dragging.enabled(), issue: state.mapIssue,

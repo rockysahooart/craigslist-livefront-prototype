@@ -1335,3 +1335,142 @@ button {
 .app[data-home] #dsheet { -webkit-user-select: none; user-select: none; }
 .app[data-home="expanded"] .map-controls { display: none; }
 .app.map-short .map-controls { flex-direction: row; align-items: center; top: calc(var(--top) + 52px); }
+
+/* ======================= Revision (Nov 2026) ======================= */
+/* Query, scope, pills and Filters together on the sheet */
+.sheet-controls .filters { position: static; height: 44px; margin: 0 -20px; padding: 0 20px; flex: none; }
+.sheet-controls .pill { background: #fff; box-shadow: inset 0 0 0 1px var(--sep); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.sheet-controls .pill.is-applied { background: linear-gradient(var(--purple-12), var(--purple-12)), #fff; box-shadow: inset 0 0 0 1px var(--purple); }
+.sheet-header { height: auto; min-height: 44px; gap: 12px; }
+.header-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.header-scope { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sheet-header .map-toggle { flex: none; margin-left: 0; min-width: 44px; justify-content: center; border-radius: 22px; box-shadow: inset 0 0 0 1px var(--sep); background: #fff; padding: 0 14px; color: var(--purple); }
+.sheet-header .map-toggle span { color: var(--purple); font-weight: 600; }
+.cat-note { color: var(--purple); margin-top: -2px !important; }
+.map-controls { top: calc(var(--top) + 12px); }
+.app.map-short .map-controls { top: calc(var(--top) + 12px); }
+.map-notice { top: calc(var(--top) + 12px); }
+.app[data-view="map"] .map-notice { top: calc(var(--top) + 56px); }
+.map-label { top: calc(var(--top) + 12px); max-width: calc(100% - 80px); white-space: normal; }
+.map-layer .leaflet-bottom.leaflet-left { bottom: var(--attr-bottom, 4px); transition: bottom 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.map-layer .leaflet-control-scale { margin: 0 0 0 10px; }
+.map-layer .leaflet-control-scale-line { background: rgba(255, 255, 255, 0.85); border-color: #3c3c43; color: #3c3c43; font-size: 11px; }
+.app[data-view="list"] .map-layer .leaflet-control-scale { visibility: hidden; }
+.preview-text .card-price { font-size: 17px; }
+
+/* Result card: one shared component. Same outer size with or without a photo; stable reading order:
+   year/model → price → mileage, then the quieter seller · area · time. Tight within the key group, more space before meta. */
+.grid { gap: 24px 14px; }
+.card { gap: 10px; }
+.card-photo { flex: none; height: 132px; }
+.card-text { gap: 6px; padding: 0 2px; }
+.card-key { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.card-title { font-size: 16px; line-height: 21px; font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card-price { font-size: 17px; line-height: 22px; font-weight: 700; color: var(--green); letter-spacing: -0.2px; }
+.card-was { color: var(--label-2); font-weight: 500; font-size: 14px; }
+.card-detail { display: block; font-size: 15px; line-height: 20px; color: var(--label); }
+.card-detail.c2 { color: var(--label-2); }
+.card-meta { font-size: 13px; line-height: 18px; letter-spacing: 0; color: var(--label-2); overflow-wrap: anywhere; }
+.card-meta .is-drop { color: var(--purple); font-weight: 600; }
+.new-badge { position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: 100px; background: var(--purple); color: #fff; font-size: 13px; line-height: 18px; font-weight: 600; }
+
+/* Item details */
+.photo-counter { top: 12px; right: 12px; bottom: auto; padding: 2px 8px; font-size: 13px; line-height: 18px; }
+.details-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.price-text { font-size: 28px; line-height: 34px; font-weight: 700; color: var(--green); letter-spacing: -0.4px; }
+.price-drop-line { color: var(--purple); }
+.disclosure { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 16px; background: #fff4e5; box-shadow: inset 0 0 0 1.5px #c46a00; }
+.disc-head { display: flex; align-items: center; gap: 8px; }
+.disc-icon { width: 22px; height: 22px; }
+.disc-list { margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 2px; }
+.disc-implication { color: #7a3d00; }
+.desc mark { background: #ffe3bd; color: inherit; border-radius: 3px; padding: 0 2px; }
+.loc-btn { width: 100%; min-height: 60px; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1px var(--sep); text-align: left; }
+.loc-btn:active { background: var(--purple-12); }
+.loc-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.loc-text .t-body { color: var(--purple); font-weight: 600; }
+.loc-btn .ic-chevron { width: 16px; height: 16px; }
+.source-note { padding: 10px 12px; border-radius: 12px; background: rgba(0, 0, 0, 0.04); }
+.toolbar-right { display: flex; gap: 12px; }
+.contact { gap: 0; }
+.contact-btn { transition: transform 0.08s ease, background-color 0.08s ease; }
+.contact-btn:active { transform: scale(0.97); background: #5f0b78; }
+.contact-btn:focus-visible { outline: 3px solid #fff; box-shadow: 0 0 0 5px var(--purple); }
+.trust-list { margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 8px; font-size: 16px; line-height: 21px; }
+.draft { padding: 12px 14px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px var(--sep); }
+.approx-map { height: 260px; border-radius: 16px; overflow: hidden; background: #eceae6; }
+.report-form { display: flex; flex-direction: column; }
+.report-opt { position: relative; min-height: 52px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--sep); cursor: pointer; }
+.report-opt input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.report-opt.is-on .t-body { color: var(--purple); font-weight: 600; }
+.report-opt:has(input:focus-visible) { outline: 2px solid var(--purple); outline-offset: 2px; border-radius: 8px; }
+.menu-item.is-destructive span { color: #c4002b; }
+.menu-item img { width: 20px; height: 20px; }
+
+/* Larger text (simulated Dynamic Type, about 135%) — a demo setting, not the device's own text size */
+.app.text-large .card-title { font-size: 21px; line-height: 27px; -webkit-line-clamp: 3; }
+.app.text-large .card-price { font-size: 22px; line-height: 28px; }
+.app.text-large .card-detail { font-size: 20px; line-height: 26px; }
+.app.text-large .card-meta { font-size: 17px; line-height: 23px; }
+.app.text-large .grid { grid-template-columns: 1fr; }
+.app.text-large .t-body, .app.text-large .trust-list { font-size: 22px; line-height: 28px; }
+.app.text-large .t-sub, .app.text-large .t-sub-e { font-size: 20px; line-height: 26px; }
+.app.text-large .t-foot { font-size: 17px; line-height: 23px; }
+.app.text-large .t-headline { font-size: 22px; line-height: 28px; }
+.app.text-large .t-title1 { font-size: 34px; line-height: 40px; }
+.app.text-large .price-text { font-size: 34px; line-height: 40px; }
+.app.text-large .pill-edit { font-size: 19px; }
+.grid > li { min-width: 0; }
+.card { width: 100%; align-self: stretch; text-align: left; }   /* same outer width with or without a photo */
+
+/* ======================= Refinement pass (Dec 2026) ======================= */
+/* #11 proximity: tight inside a group, clear gaps between groups */
+.details-scroll { padding-top: calc(var(--top) + 52px); gap: 28px; }
+.title-block { gap: 2px; }
+.title-block .details-price { margin-top: 4px !important; }
+.trust-note { margin-top: 6px !important; }
+.sheet-controls { gap: 10px; }
+.sheet-controls .sheet-actions { margin-top: -4px; }
+
+/* #13 pager: compact, part of the scrolling content */
+.gallery { gap: 4px; align-items: stretch; }
+.pager { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+.pager-btns { display: flex; gap: 4px; }
+.pager-btn { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 22px; }
+.pager-btn img { width: 18px; height: 18px; }
+.pager-btn:active:not(:disabled) { background: var(--purple-12); }
+.pager-btn:disabled { opacity: 0.3; }
+
+/* #16 Recently viewed (Home, when history exists) */
+.recent-viewed { display: flex; flex-direction: column; gap: 6px; }
+.rv-list { list-style: none; margin: 0 -20px; padding: 0 20px; display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; }
+.rv-list::-webkit-scrollbar { display: none; }
+.rv-item { width: 200px; display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1px var(--sep); text-align: left; }
+.rv-item img, .rv-nophoto { width: 48px; height: 48px; border-radius: 10px; object-fit: cover; flex: none; background: var(--sep); display: flex; align-items: center; justify-content: center; }
+.rv-nophoto img { width: 22px; height: 22px; }
+.rv-text { display: flex; flex-direction: column; min-width: 0; }
+.rv-title { font-size: 15px; line-height: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-price { font-size: 15px; line-height: 20px; font-weight: 700; color: var(--green); }
+
+/* #14 Questions for the seller */
+.questions { display: flex; flex-direction: column; gap: 4px; }
+.q-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.q-chip { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 22px; background: #fff; box-shadow: inset 0 0 0 1px var(--sep); font-size: 15px; line-height: 20px; text-align: left; }
+.q-chip[aria-pressed="true"] { background: var(--purple-12); box-shadow: inset 0 0 0 1.5px var(--purple); color: var(--purple); font-weight: 600; }
+.q-chip:active { transform: scale(0.98); }
+.q-check { width: 18px; height: 18px; }
+
+/* #15 button states: enabled, pressed, loading, disabled */
+.primary-btn { gap: 8px; transition: transform 0.08s ease, background-color 0.08s ease; }
+.primary-btn:active:not(:disabled) { transform: scale(0.97); background: #5f0b78; }
+.primary-btn:disabled, .primary-btn[aria-disabled="true"] { background: #d9d4db; color: #6e6a72; cursor: default; }
+.primary-btn[aria-busy="true"] { background: #6d0d89; color: #fff; }
+.primary-btn .spinner { border-color: rgba(255, 255, 255, 0.35); border-top-color: #fff; }
+.map-toggle:active, .loc-btn:active, .pill-edit:active { background: var(--purple-12); }
+.sheet-header .map-toggle[aria-pressed="true"] { background: var(--purple-12); box-shadow: inset 0 0 0 1px var(--purple); }
+.approx-map { position: relative; }
+.approx-map.is-loading::after { content: "Loading map…"; position: absolute; inset: 0; z-index: 500; display: flex; align-items: center; justify-content: center; background: #eceae6; color: var(--label-2); font-size: 15px; }
+.approx-map.is-failed::after { content: "Map didn’t load. The area is named below."; position: absolute; inset: 0; z-index: 500; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; background: #eceae6; color: var(--label-2); font-size: 15px; }
+
+/* #9 card: Main/Headline title (17) to match the Figma text style */
+.card-title { font-size: 17px; line-height: 22px; }

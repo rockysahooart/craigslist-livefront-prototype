@@ -23,7 +23,11 @@ window.CL_DATA = (function () {
     { id: 'L12', title: '2012 Honda Accord', year: 2012, make: 'Honda', model: 'Accord', price: 10000, miles: 150000, seller: 'Owner', hours: 6, minutes: 360, area: 'Maple Grove', category: 'cars-trucks', photo: 'assets/img/L12-card.jpg', mapPx: [395, 770] }, // exactly $10,000
     { id: 'L13', title: 'Toyota Tacoma pickup', year: null, make: 'Toyota', model: 'Tacoma', price: 11500, miles: 140000, seller: 'Owner', hours: 6, minutes: 380, area: 'Blaine', category: 'cars-trucks', photo: 'assets/img/L13-card.jpg', mapPx: [640, 632] },    // year not listed
     // Exploration (returning to a car search): new inventory that appears only when the reviewer simulates it.
-    { id: 'L14', title: '2015 VW Golf', year: 2015, make: 'Volkswagen', model: 'Golf', price: 8400, miles: 101000, seller: 'Owner', hours: 0, minutes: 20, area: 'Golden Valley', category: 'cars-trucks', photo: 'assets/img/L14-card.jpg', mapPx: [470, 860], hidden: true }
+    { id: 'L14', title: '2015 VW Golf', year: 2015, make: 'Volkswagen', model: 'Golf', price: 8400, miles: 101000, seller: 'Owner', hours: 0, minutes: 20, area: 'Golden Valley', category: 'cars-trucks', photo: 'assets/img/L14-card.jpg', mapPx: [470, 860], hidden: true },
+    // Condition-disclosure example (presentation demo link ?listing=L15). Source: a current-app screenshot of a real
+    // listing in Lockhart, TX — title, price, mileage, seller type and description are copied verbatim from it, and it
+    // is kept out of Minneapolis results (example: true) so a Golf search still returns relevant cars.
+    { id: 'L15', title: '2006 Acura TSX 6-Speed Manual - Mechanic Special / Project Car', year: 2006, make: 'Acura', model: 'TSX', price: 2200, miles: 165000, seller: 'Owner', hours: 2, minutes: 120, area: 'Lockhart, TX 78644', category: 'cars-trucks', photo: 'assets/img/L15-acura-source.jpg', mapPx: null, hidden: true, example: true }
   ];
   listings.forEach(l => { if (!l.detail) l.detail = l.miles != null ? `${l.miles.toLocaleString('en-US')} miles` : 'Mileage not listed'; });
 
@@ -37,7 +41,15 @@ window.CL_DATA = (function () {
       description: "Daily driver, always garaged in winter. Recent oil change and new front brake pads in August. Two keys and the owner's manual included. Small scratch on the rear bumper. Non-smoking owner. Message me with questions or to arrange a time to see it.",
       pickupMap: true
     },
-    L02: { title: '2019 Volkswagen Golf SE', facts: { Mileage: '41,000 miles' }, description: '2019 Golf SE for sale. Message for details.' }
+    L02: { title: '2019 Volkswagen Golf SE', facts: { Mileage: '41,000 miles' }, description: '2019 Golf SE for sale. Message for details.' },
+    L15: {
+      title: '2006 Acura TSX 6-Speed Manual - Mechanic Special / Project Car',
+      facts: { Mileage: '165,000 miles', Transmission: 'Manual (6-speed)' },   // both stated in the seller's text
+      description: '2006 Acura TSX sedan, 6-speed manual transmission, 165,000 miles. Engine runs good. Transmission is stuck in gear — the car will need to be towed. $2,200 OBO. Come check it out.',
+      // Seller-reported problems: exact phrases from the description above (nothing inferred or added).
+      disclosures: ['Transmission is stuck in gear', 'the car will need to be towed'],
+      sourceNote: 'Example from a current-app listing in Lockhart, TX (not Minneapolis). Seller text, price and photo as listed.'
+    }
   };
 
   // Recent searches (S05) with their stored scopes.
@@ -71,7 +83,7 @@ window.CL_DATA = (function () {
 
   // Makes and models offered = those present in the dataset (so every option can match something).
   const makes = {};
-  listings.filter(l => l.make).forEach(l => { (makes[l.make] = makes[l.make] || new Set()).add(l.model); });
+  listings.filter(l => l.make && !l.example).forEach(l => { (makes[l.make] = makes[l.make] || new Set()).add(l.model); });
   const makeModels = Object.fromEntries(Object.keys(makes).sort().map(k => [k, [...makes[k]].sort()]));
 
   const categories = {

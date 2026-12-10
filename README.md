@@ -38,6 +38,23 @@ git clone https://github.com/rockysahooart/craigslist-livefront-prototype.git
 - **Roll back:** `git revert <commit>` on `main`, then push. Pages republishes the earlier behaviour without rewriting history.
 - **Look at an older version:** `git checkout <commit>` and serve it locally.
 
+## December 2026 revision (Livefront feedback)
+
+A refinement pass across the coded prototype, the Figma screens and the presentation, in answer to 16 review criticisms.
+
+- **Listings first.** Home and Cars & trucks open on the list. Location and radius are one line plus two pills; a labelled Map / List control switches views and keeps the query, filters and scroll position.
+- **One results surface.** Search, location, radius, category, applied filter pills (price, seller, make, year, mileage) and Filters (n) sit together on the sheet in every position. Each pill has its own ×.
+- **Category-aware filters.** Vehicle year, mileage and make/model appear only in Cars & trucks. Switching category clears them and a note says what was cleared and kept.
+- **Cards.** Title → price → mileage, then a quieter "seller · area · time" line. Photo and no-photo cards share one footprint. Long titles wrap; larger text (simulated, `?text=large`) switches to one column.
+- **Item details.** Compact "1/N" photo counter and a results pager that scroll away with the content; key facts with "Not provided"; "Ask before you visit" questions that feed the message; "View approximate location" opens a mini map of the ~1 mile area and the distance.
+- **Trust and safety.** "Owner or dealer is as the seller posted it; Craigslist doesn't verify sellers." Contact seller opens a sheet with meetup and payment guidance (enabled, pressed, loading and disabled states). More → Report listing with reasons and a confirmation. Contact and report are simulated: nothing is sent or recorded.
+- **Acura condition example (`?listing=L15`).** A real current-app listing from Lockhart, TX, used with its original title, price, mileage and description. The redesign quotes "Transmission is stuck in gear" and "the car will need to be towed" exactly, under the price, and keeps the full description with both phrases marked. It is hidden from Minneapolis results. The photo is cropped from the original deck's screenshot of that listing.
+- **Home first visit vs returning (`?home=first`, `?home=returning`).** First visit: search, location, categories and listings. Returning: Continue your search (Golf · Up to $10,000) and Recently viewed from this device.
+
+**Research claims.** The October deck's "15 users", "x/15", "aggregated reports from 10 users", "3 of 4 users" and "20% reduced time" claims trace only to FigJam stickies with no notes, tasks or participants, so they were removed. The revision cites only current-app screenshots and Kelly Prendergast's Spring 2025 Quinnipiac usability study (3 participants, Craigslist website) at its own scope. Validation is presented as a planned test, not a result.
+
+**Figma.** File `uBDKd4xLS50msiung2aDGJ`: "Revision prototype" (editable screens R01–R18 with three prototype flows), "Revision presentation" (17 slides built from a shared slide kit), and "Revision review · 16 criticisms" (status table). The submitted deck is preserved unchanged on its own page.
+
 ## Run locally
 
 ```bash
@@ -162,7 +179,7 @@ Sort reorders the results: Newest, Price: low to high, Price: high to low.
 
 ## Sample data and image sources
 
-- **Fictional data:** all listings, years, makes, mileage, sellers and coordinates are fictional sample content, not verified seller information.
+- **Fictional data:** apart from the Acura example (L15), all listings, years, makes, mileage, sellers and coordinates are fictional sample content, not verified seller information.
 - **Photos:** vehicle photos are AI-generated sample images in an everyday listing style. Private sellers are in driveways and parking lots; dealers are on a plain lot. They were generated with Figma's image generation. [assets/img/SOURCES.md](assets/img/SOURCES.md) records each one.
 - **One photo per listing:** each listing uses one photo for its card, map preview and details.
 - **Not generated:** the dresser (L09) photo and the icons come from the Figma file. The font is Inter (SIL OFL).
@@ -183,6 +200,7 @@ Sort reorders the results: Newest, Price: low to high, Price: high to low.
 | L12 | 2012 Honda Accord | $10,000 | 150,000 | Owner | Maple Grove | price boundary |
 | L13 | Toyota Tacoma pickup | $11,500 | 140,000 | Owner | Blaine | year not listed |
 | L14 | 2015 VW Golf | $8,400 | 101,000 | Owner | Golden Valley | appears only with the new-match demo |
+| L15 | 2006 Acura TSX 6-Speed Manual | $2,200 | 165,000 | Owner | Lockhart, TX | real current-app listing; condition example only (`?listing=L15`) |
 
 ## Files
 
@@ -212,23 +230,26 @@ Automated runs use headless Chrome with real taps, clicks, drags and typing. Eac
 
 On 2026-10-19, against the live site at `34a17de`, every suite passed: map 86, filters 188, panels 170, network 78, images 80, and returning to a car search 100. That's 702 checks. The test scripts aren't in this repository yet.
 
+**December 2026 revision.** A new suite tags each check to a review criticism (#6–#16): map toggle and state, category filters, pill row across sheet positions, long titles and larger text, card footprint, spacing, disclosures, report, approximate location, pager, questions, button states, and first-visit vs returning Home. On 2026-12-09 it passed 88 of 88 checks locally, at 430 × 932 (touch) and desktop. The October suites were not rerun for this revision, and the Home sheet now opens expanded (list-first), so the October Home-sheet rest-position checks no longer describe the default.
+
 ## Unavailable (as scoped)
 
 - **Bottom bar:** Favorites, Post, Account and Chat are greyed and announced as unavailable.
-- **Actions:** the Saved searches list, Contact seller, Open in Maps, voice search.
+- **Actions:** the Saved searches list, Open in Maps, voice search. Contact seller and Report listing are simulated: they open their sheets but send and record nothing.
 - **Category picker:** sections with subcategories.
 
 ## Known limitations
 
 - **Map tiles:** the OpenStreetMap tile servers are for light use only and have no guarantee; production needs a tile provider. Leaflet and the tiles need internet access.
-- **Static mini-maps:** the Proximity sheet preview and the details pickup map still use the static metro image. The main map is interactive.
+- **Static mini-maps:** the Proximity sheet preview still uses the static metro image. The main map and the approximate-location map are interactive.
 - **Location coverage:** only the four sample centres resolve. There's no geocoding.
 - **Coordinates:** listing coordinates are illustrative, placed from the original image. They aren't addresses.
 - **Mileage:** offers only the designed "Under 100,000 mi".
 - **Typed queries:** they search titles, with no fuzzy matching.
 - **Notifications:** in-app examples only. There's no background monitoring, push or email.
 - **Saved searches:** only one appears on Home, and there's no Saved searches list.
-- **Photos:** one per listing. AI-generated sample images, not real vehicles.
+- **Photos:** one per listing. AI-generated sample images, not real vehicles, except the Acura example (L15), which is cropped from a current-app screenshot.
+- **Larger text:** simulated with a 135% setting (`?text=large`); not tested with iOS Dynamic Type or VoiceOver.
 - **Small phones:** at 375 × 667, keeping the map and circle visible leaves room for only the top of the first listing row at rest. The toolbar is fully visible, and the zoom and Reset map controls move into one row.
 - **Not tested on a real iPhone.** The gesture checks use Chrome's synthesized touch events. Physical thumb testing, iOS Safari's own scroll and rubber-band behaviour, and the on-screen keyboard still need a real device.
 
