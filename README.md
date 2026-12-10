@@ -17,6 +17,7 @@ A static HTML/CSS/JavaScript prototype of the Craigslist iOS car-shopping redesi
 
 | Date | Version | What changed |
 |---|---|---|
+| 2026-12-09 | `43d7530` | Revision pass for the Livefront feedback: listings-first Home and results with a labelled Map control, in-sheet filter pills, category-aware filters, calmer cards, compact detail pager, seller-reported problems, questions before contact, contact, report and approximate-location sheets, first-visit vs returning Home, and the Acura condition example. 88/88 checks passed against the live site. |
 | 2026-10-19 | `c53d5e7` | Home sheet: raised starting position measured from the viewport, and gestures. Swiping up anywhere in the sheet, including over search, expands it instead of opening search. Expanded, the list scrolls natively; pulling down at the top collapses it. |
 | 2026-10-19 | `cd5af24` | Interactive map: Leaflet with OpenStreetMap tiles, a geographic proximity circle, pan, pinch and button zoom, Reset map, and markers at their coordinates. Minneapolis and 25 miles as the default search area. Returning-to-a-car-search concept: save search, alerts, Continue your search, and new-match and price-drop example notifications. README rewritten for the current build. |
 | 2026-10-19 | `2517634` | Network simulation with one request lifecycle: Slow, and Fail once then Retry works. Vehicle photos replaced with AI-generated everyday-listing photos. L10–L13 got photos, and L01 shows Photo 1 of 1. |
@@ -230,7 +231,7 @@ Automated runs use headless Chrome with real taps, clicks, drags and typing. Eac
 
 On 2026-10-19, against the live site at `34a17de`, every suite passed: map 86, filters 188, panels 170, network 78, images 80, and returning to a car search 100. That's 702 checks. The test scripts aren't in this repository yet.
 
-**December 2026 revision.** A new suite tags each check to a review criticism (#6–#16): map toggle and state, category filters, pill row across sheet positions, long titles and larger text, card footprint, spacing, disclosures, report, approximate location, pager, questions, button states, and first-visit vs returning Home. On 2026-12-09 it passed 88 of 88 checks locally, at 430 × 932 (touch) and desktop. The October suites were not rerun for this revision, and the Home sheet now opens expanded (list-first), so the October Home-sheet rest-position checks no longer describe the default.
+**December 2026 revision.** A new suite tags each check to a review criticism (#6–#16): map toggle and state, category filters, pill row across sheet positions, long titles and larger text, card footprint, spacing, disclosures, report, approximate location, pager, questions, button states, and first-visit vs returning Home. On 2026-12-09 it passed 88 of 88 checks locally and against the live site at `43d7530`, at 430 × 932 (touch) and desktop. The October suites were not rerun for this revision, and the Home sheet now opens expanded (list-first), so the October Home-sheet rest-position checks no longer describe the default.
 
 ## Unavailable (as scoped)
 
